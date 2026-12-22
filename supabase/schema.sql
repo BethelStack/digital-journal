@@ -1,9 +1,8 @@
 -- ============================================================
 -- Daybook (placeholder name) — Supabase Schema & RLS Policies
--- Paste this entire file into: Supabase Dashboard -> SQL Editor
 -- ============================================================
 
-create extension if not exists pgcrypto;
+create extension if not exists pgcrypto with schema extensions;
 
 -- ------------------------------------------------------------
 -- 1. Profiles
@@ -36,6 +35,8 @@ begin
 end;
 $$;
 
+revoke all on function public.handle_new_user() from public, anon, authenticated;
+
 drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created
   after insert on auth.users
@@ -54,6 +55,8 @@ create table if not exists public.shared_pages (
   created_at timestamptz not null default now()
 );
 
+create index if not exists shared_pages_created_by_idx on public.shared_pages(created_by);
+
 create table if not exists public.shared_page_members (
   shared_page_id uuid not null references public.shared_pages(id) on delete cascade,
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -62,39 +65,49 @@ create table if not exists public.shared_page_members (
   primary key (shared_page_id, user_id)
 );
 
+create index if not exists shared_page_members_user_idx on public.shared_page_members(user_id);
+
 alter table public.shared_pages enable row level security;
 alter table public.shared_page_members enable row level security;
 
--- Helper: check membership without recursive RLS issues
-create or replace function public.is_shared_page_member(p_page_id uuid, p_user_id uuid default auth.uid())
+-- Membership helpers always scoped to auth.uid() (prevents probing other users)
+create or replace function public.is_shared_page_member(p_page_id uuid)
 returns boolean
 language sql
 stable
 security definer
 set search_path = public
 as $$
-  select exists (
-    select 1
-    from public.shared_page_members m
-    where m.shared_page_id = p_page_id
-      and m.user_id = p_user_id
-  );
+  select (select auth.uid()) is not null
+    and exists (
+      select 1
+      from public.shared_page_members m
+      where m.shared_page_id = p_page_id
+        and m.user_id = (select auth.uid())
+    );
 $$;
 
-create or replace function public.is_shared_page_member_text(p_page_id text, p_user_id uuid default auth.uid())
+create or replace function public.is_shared_page_member_text(p_page_id text)
 returns boolean
 language sql
 stable
 security definer
 set search_path = public
 as $$
-  select exists (
-    select 1
-    from public.shared_page_members m
-    where m.shared_page_id::text = p_page_id
-      and m.user_id = p_user_id
-  );
+  select (select auth.uid()) is not null
+    and exists (
+      select 1
+      from public.shared_page_members m
+      where m.shared_page_id::text = p_page_id
+        and m.user_id = (select auth.uid())
+    );
 $$;
+
+revoke all on function public.is_shared_page_member(uuid) from public, anon;
+grant execute on function public.is_shared_page_member(uuid) to authenticated;
+
+revoke all on function public.is_shared_page_member_text(text) from public, anon;
+grant execute on function public.is_shared_page_member_text(text) to authenticated;
 
 -- Create a shared page with a hashed passcode and add caller as owner
 create or replace function public.create_shared_page(
@@ -106,13 +119,14 @@ create or replace function public.create_shared_page(
 returns jsonb
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
+  v_uid uuid := (select auth.uid());
   v_handle text := lower(trim(p_handle));
   v_page public.shared_pages;
 begin
-  if auth.uid() is null then
+  if v_uid is null then
     raise exception 'Please sign in first.';
   end if;
   if v_handle !~ '^[a-z0-9][a-z0-9_-]{2,31}$' then
@@ -131,12 +145,12 @@ begin
     trim(p_name),
     nullif(trim(coalesce(p_description, '')), ''),
     crypt(p_passcode, gen_salt('bf')),
-    auth.uid()
+    v_uid
   )
   returning * into v_page;
 
   insert into public.shared_page_members (shared_page_id, user_id, role)
-  values (v_page.id, auth.uid(), 'owner');
+  values (v_page.id, v_uid, 'owner');
 
   return jsonb_build_object(
     'id', v_page.id,
@@ -157,13 +171,14 @@ create or replace function public.join_shared_page(
 returns jsonb
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
+  v_uid uuid := (select auth.uid());
   v_handle text := lower(trim(p_handle));
   v_page public.shared_pages;
 begin
-  if auth.uid() is null then
+  if v_uid is null then
     raise exception 'Please sign in first.';
   end if;
 
@@ -176,7 +191,7 @@ begin
   end if;
 
   insert into public.shared_page_members (shared_page_id, user_id, role)
-  values (v_page.id, auth.uid(), 'member')
+  values (v_page.id, v_uid, 'member')
   on conflict (shared_page_id, user_id) do nothing;
 
   return jsonb_build_object(
@@ -190,10 +205,10 @@ begin
 end;
 $$;
 
-revoke all on function public.create_shared_page(text, text, text, text) from public;
+revoke all on function public.create_shared_page(text, text, text, text) from public, anon;
 grant execute on function public.create_shared_page(text, text, text, text) to authenticated;
 
-revoke all on function public.join_shared_page(text, text) from public;
+revoke all on function public.join_shared_page(text, text) from public, anon;
 grant execute on function public.join_shared_page(text, text) to authenticated;
 
 -- ------------------------------------------------------------
@@ -213,6 +228,9 @@ create table if not exists public.collections (
     (space_type = 'shared' and shared_page_id is not null)
   )
 );
+
+create index if not exists collections_user_idx on public.collections(user_id);
+create index if not exists collections_shared_page_idx on public.collections(shared_page_id);
 
 alter table public.collections enable row level security;
 
@@ -242,6 +260,7 @@ create table if not exists public.moments (
 
 create index if not exists moments_user_recorded_idx on public.moments(user_id, recorded_at desc);
 create index if not exists moments_shared_recorded_idx on public.moments(shared_page_id, recorded_at desc);
+create index if not exists moments_collection_idx on public.moments(collection_id);
 
 alter table public.moments enable row level security;
 
@@ -264,6 +283,7 @@ alter table public.moment_media enable row level security;
 create or replace function public.touch_updated_at()
 returns trigger
 language plpgsql
+set search_path = public
 as $$
 begin
   new.updated_at = now();
@@ -282,21 +302,44 @@ create trigger moments_touch_updated_at
   for each row execute function public.touch_updated_at();
 
 -- ------------------------------------------------------------
--- 5. Row-Level Security Policies
+-- 5. Table Grants (explicit least-privilege for Data API)
+-- ------------------------------------------------------------
+revoke all on public.shared_pages from anon, authenticated;
+grant select (id, handle, name, description, created_by, created_at) on public.shared_pages to authenticated;
+grant delete on public.shared_pages to authenticated;
+
+revoke all on public.shared_page_members from anon;
+grant select, delete on public.shared_page_members to authenticated;
+
+revoke all on public.profiles from anon;
+grant select, update on public.profiles to authenticated;
+
+revoke all on public.collections from anon;
+grant select, insert, update, delete on public.collections to authenticated;
+
+revoke all on public.moments from anon;
+grant select, insert, update, delete on public.moments to authenticated;
+
+revoke all on public.moment_media from anon;
+grant select, insert, delete on public.moment_media to authenticated;
+
+-- ------------------------------------------------------------
+-- 6. Row-Level Security Policies (strictly TO authenticated)
 -- ------------------------------------------------------------
 
 -- Profiles: read self or people who share a page with you; edit self only
 drop policy if exists "profiles_select_self_or_shared" on public.profiles;
 create policy "profiles_select_self_or_shared"
   on public.profiles for select
+  to authenticated
   using (
-    id = auth.uid()
+    id = (select auth.uid())
     or exists (
       select 1
       from public.shared_page_members me
       join public.shared_page_members them
         on them.shared_page_id = me.shared_page_id
-      where me.user_id = auth.uid()
+      where me.user_id = (select auth.uid())
         and them.user_id = profiles.id
     )
   );
@@ -304,35 +347,38 @@ create policy "profiles_select_self_or_shared"
 drop policy if exists "profiles_update_self" on public.profiles;
 create policy "profiles_update_self"
   on public.profiles for update
-  using (id = auth.uid())
-  with check (id = auth.uid());
+  to authenticated
+  using (id = (select auth.uid()))
+  with check (id = (select auth.uid()));
 
--- Shared pages: never expose passcode_hash to clients via direct column select grants
-revoke select (passcode_hash) on public.shared_pages from anon, authenticated;
-
+-- Shared pages
 drop policy if exists "shared_pages_select_members" on public.shared_pages;
 create policy "shared_pages_select_members"
   on public.shared_pages for select
+  to authenticated
   using (public.is_shared_page_member(id));
 
 drop policy if exists "shared_pages_delete_owner" on public.shared_pages;
 create policy "shared_pages_delete_owner"
   on public.shared_pages for delete
-  using (created_by = auth.uid());
+  to authenticated
+  using (created_by = (select auth.uid()));
 
 drop policy if exists "shared_page_members_select_members" on public.shared_page_members;
 create policy "shared_page_members_select_members"
   on public.shared_page_members for select
+  to authenticated
   using (public.is_shared_page_member(shared_page_id));
 
 drop policy if exists "shared_page_members_delete_self_or_owner" on public.shared_page_members;
 create policy "shared_page_members_delete_self_or_owner"
   on public.shared_page_members for delete
+  to authenticated
   using (
-    user_id = auth.uid()
+    user_id = (select auth.uid())
     or exists (
       select 1 from public.shared_pages sp
-      where sp.id = shared_page_id and sp.created_by = auth.uid()
+      where sp.id = shared_page_id and sp.created_by = (select auth.uid())
     )
   );
 
@@ -340,16 +386,18 @@ create policy "shared_page_members_delete_self_or_owner"
 drop policy if exists "collections_select_allowed" on public.collections;
 create policy "collections_select_allowed"
   on public.collections for select
+  to authenticated
   using (
-    (space_type = 'private' and user_id = auth.uid())
+    (space_type = 'private' and user_id = (select auth.uid()))
     or (space_type = 'shared' and public.is_shared_page_member(shared_page_id))
   );
 
 drop policy if exists "collections_insert_allowed" on public.collections;
 create policy "collections_insert_allowed"
   on public.collections for insert
+  to authenticated
   with check (
-    user_id = auth.uid()
+    user_id = (select auth.uid())
     and (
       (space_type = 'private' and shared_page_id is null)
       or (space_type = 'shared' and public.is_shared_page_member(shared_page_id))
@@ -359,33 +407,44 @@ create policy "collections_insert_allowed"
 drop policy if exists "collections_update_allowed" on public.collections;
 create policy "collections_update_allowed"
   on public.collections for update
+  to authenticated
   using (
-    (space_type = 'private' and user_id = auth.uid())
-    or (space_type = 'shared' and public.is_shared_page_member(shared_page_id) and user_id = auth.uid())
+    (space_type = 'private' and user_id = (select auth.uid()))
+    or (space_type = 'shared' and public.is_shared_page_member(shared_page_id) and user_id = (select auth.uid()))
+  )
+  with check (
+    user_id = (select auth.uid())
+    and (
+      (space_type = 'private' and shared_page_id is null)
+      or (space_type = 'shared' and public.is_shared_page_member(shared_page_id))
+    )
   );
 
 drop policy if exists "collections_delete_allowed" on public.collections;
 create policy "collections_delete_allowed"
   on public.collections for delete
+  to authenticated
   using (
-    (space_type = 'private' and user_id = auth.uid())
-    or (space_type = 'shared' and public.is_shared_page_member(shared_page_id) and user_id = auth.uid())
+    (space_type = 'private' and user_id = (select auth.uid()))
+    or (space_type = 'shared' and public.is_shared_page_member(shared_page_id) and user_id = (select auth.uid()))
   );
 
 -- Moments
 drop policy if exists "moments_select_allowed" on public.moments;
 create policy "moments_select_allowed"
   on public.moments for select
+  to authenticated
   using (
-    (space_type = 'private' and user_id = auth.uid())
+    (space_type = 'private' and user_id = (select auth.uid()))
     or (space_type = 'shared' and public.is_shared_page_member(shared_page_id))
   );
 
 drop policy if exists "moments_insert_allowed" on public.moments;
 create policy "moments_insert_allowed"
   on public.moments for insert
+  to authenticated
   with check (
-    user_id = auth.uid()
+    user_id = (select auth.uid())
     and (
       (space_type = 'private' and shared_page_id is null)
       or (space_type = 'shared' and public.is_shared_page_member(shared_page_id))
@@ -395,9 +454,10 @@ create policy "moments_insert_allowed"
 drop policy if exists "moments_update_own" on public.moments;
 create policy "moments_update_own"
   on public.moments for update
-  using (user_id = auth.uid())
+  to authenticated
+  using (user_id = (select auth.uid()))
   with check (
-    user_id = auth.uid()
+    user_id = (select auth.uid())
     and (
       (space_type = 'private' and shared_page_id is null)
       or (space_type = 'shared' and public.is_shared_page_member(shared_page_id))
@@ -407,18 +467,20 @@ create policy "moments_update_own"
 drop policy if exists "moments_delete_own" on public.moments;
 create policy "moments_delete_own"
   on public.moments for delete
-  using (user_id = auth.uid());
+  to authenticated
+  using (user_id = (select auth.uid()));
 
 -- Moment media
 drop policy if exists "moment_media_select_allowed" on public.moment_media;
 create policy "moment_media_select_allowed"
   on public.moment_media for select
+  to authenticated
   using (
     exists (
       select 1 from public.moments m
       where m.id = moment_media.moment_id
         and (
-          (m.space_type = 'private' and m.user_id = auth.uid())
+          (m.space_type = 'private' and m.user_id = (select auth.uid()))
           or (m.space_type = 'shared' and public.is_shared_page_member(m.shared_page_id))
         )
     )
@@ -427,27 +489,29 @@ create policy "moment_media_select_allowed"
 drop policy if exists "moment_media_insert_own" on public.moment_media;
 create policy "moment_media_insert_own"
   on public.moment_media for insert
+  to authenticated
   with check (
     exists (
       select 1 from public.moments m
       where m.id = moment_media.moment_id
-        and m.user_id = auth.uid()
+        and m.user_id = (select auth.uid())
     )
   );
 
 drop policy if exists "moment_media_delete_own" on public.moment_media;
 create policy "moment_media_delete_own"
   on public.moment_media for delete
+  to authenticated
   using (
     exists (
       select 1 from public.moments m
       where m.id = moment_media.moment_id
-        and m.user_id = auth.uid()
+        and m.user_id = (select auth.uid())
     )
   );
 
 -- ------------------------------------------------------------
--- 6. Storage Bucket & Policies (Private + Shared folders)
+-- 7. Storage Bucket & Policies (Private + Shared folders)
 -- Path convention:
 --   Private: private/<user_id>/<filename>
 --   Shared:  shared/<shared_page_id>/<user_id>/<filename>
@@ -459,12 +523,13 @@ on conflict (id) do nothing;
 drop policy if exists "journal_media_select" on storage.objects;
 create policy "journal_media_select"
   on storage.objects for select
+  to authenticated
   using (
     bucket_id = 'journal-media'
     and (
       (
         (storage.foldername(name))[1] = 'private'
-        and (storage.foldername(name))[2] = auth.uid()::text
+        and (storage.foldername(name))[2] = (select auth.uid())::text
       )
       or (
         (storage.foldername(name))[1] = 'shared'
@@ -476,16 +541,17 @@ create policy "journal_media_select"
 drop policy if exists "journal_media_insert" on storage.objects;
 create policy "journal_media_insert"
   on storage.objects for insert
+  to authenticated
   with check (
     bucket_id = 'journal-media'
     and (
       (
         (storage.foldername(name))[1] = 'private'
-        and (storage.foldername(name))[2] = auth.uid()::text
+        and (storage.foldername(name))[2] = (select auth.uid())::text
       )
       or (
         (storage.foldername(name))[1] = 'shared'
-        and (storage.foldername(name))[3] = auth.uid()::text
+        and (storage.foldername(name))[3] = (select auth.uid())::text
         and public.is_shared_page_member_text((storage.foldername(name))[2])
       )
     )
@@ -494,16 +560,17 @@ create policy "journal_media_insert"
 drop policy if exists "journal_media_delete" on storage.objects;
 create policy "journal_media_delete"
   on storage.objects for delete
+  to authenticated
   using (
     bucket_id = 'journal-media'
     and (
       (
         (storage.foldername(name))[1] = 'private'
-        and (storage.foldername(name))[2] = auth.uid()::text
+        and (storage.foldername(name))[2] = (select auth.uid())::text
       )
       or (
         (storage.foldername(name))[1] = 'shared'
-        and (storage.foldername(name))[3] = auth.uid()::text
+        and (storage.foldername(name))[3] = (select auth.uid())::text
         and public.is_shared_page_member_text((storage.foldername(name))[2])
       )
     )
