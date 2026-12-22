@@ -1,28 +1,79 @@
-# Daybook *(working name)*
+# Daybook
 
-A calm, warm cream & sage **digital life journal** built with **Expo (React Native + TypeScript)** and **Supabase**.
+A quiet, minimal digital journal for mobile built with **Expo (React Native + TypeScript)** and **Supabase**.
 
-- **Private Journal:** Strictly yours — text reflections, photos, videos, voice notes, moods, tags, and optional quotes/verses.
-- **Shared Pages (no invite links):** Create a shared page with a handle + passcode, or open an existing one with friends' login credentials.
-- **Custom Collections:** Optional shelves to organize your moments however you like.
+## Features
 
-## 1. Rename the App (whenever you decide)
-1. Change `name` in `src/config/app.ts`
-2. Change `name` and `slug` in `app.json`
+- **Private Journal** — Personal chronological timeline supporting text reflections, photos, videos, voice notes, moods, tags, and optional quotes or verses.
+- **Shared Pages** — Separate shared spaces accessed via a handle and passcode, keeping personal entries isolated from group moments.
+- **Collections** — Optional custom shelves to organize entries within either a private journal or a shared page.
+- **Timeline Filters** — Filter entries by media type (Photos, Videos, Voice, Notes & Quotes) or collection.
+- **Row-Level Security** — Database policies and private storage buckets ensure entries and media are only accessible to their owner or verified shared-page members.
 
-## 2. Connect Supabase (Free Tier)
-1. Go to [supabase.com](https://supabase.com) and create a new free project.
-2. Open **SQL Editor** in your Supabase dashboard, paste the entire contents of [`supabase/schema.sql`](./supabase/schema.sql), and click **Run**.
-   - This creates `profiles`, `shared_pages`, `shared_page_members`, `collections`, `moments`, `moment_media`, all Row-Level Security policies, and the private `journal-media` storage bucket.
-3. Copy `.env.example` to `.env` and fill in:
-   - `EXPO_PUBLIC_SUPABASE_URL`
-   - `EXPO_PUBLIC_SUPABASE_ANON_KEY`
-   *(Find both in Supabase Dashboard → Project Settings → API.)*
+## Tech Stack
 
-## 3. Run on Your Android Phone
-```bash
-npx expo start -c
+- **Mobile:** Expo SDK 58, React Native, TypeScript
+- **Media:** `expo-image-picker`, `expo-audio`, `expo-video`
+- **Backend:** Supabase (Auth, Postgres with RLS, Storage)
+- **Tooling:** ESLint (`eslint-config-expo`), TypeScript strict mode
+
+## Project Structure
+
+```text
+├── App.tsx                       # Root layout and tab navigation
+├── src/
+│   ├── config/app.ts             # App name, tagline, and storage bucket config
+│   ├── theme/colors.ts           # Design tokens (palette, spacing, mood options)
+│   ├── types/models.ts           # Shared TypeScript interfaces
+│   ├── context/AuthContext.tsx   # Auth session, profile, and active space state
+│   ├── lib/
+│   │   ├── supabase.ts           # Supabase client initialization
+│   │   ├── api.ts                # Data access and media upload helpers
+│   │   └── format.ts             # Date, duration, handle, and file helpers
+│   ├── components/               # Reusable UI, media players, moment card, space switcher
+│   └── screens/                  # Auth, Journal, Composer, Collections, Spaces
+└── supabase/schema.sql           # Database tables, RLS policies, RPCs, and storage rules
 ```
-Install **Expo Go** from the Google Play Store on your Android phone and scan the QR code printed in your terminal.
 
-> **Free-tier tip:** Supabase free projects include 1 GB of file storage — great for notes, photos, and short voice notes, while long HD videos fill it quickly. Free projects also pause after 7 days of inactivity (click **Resume** in Supabase to wake them up).
+## Getting Started
+
+### Prerequisites
+
+- Node.js 18+
+- A [Supabase](https://supabase.com) project
+- [Expo Go](https://expo.dev/go) on Android or iOS (or an emulator/simulator)
+
+### Setup
+
+1. Install dependencies:
+   ```bash
+   npm install
+   ```
+
+2. Run [`supabase/schema.sql`](./supabase/schema.sql) in the Supabase SQL Editor to create the tables, RLS policies, RPC functions, and private `journal-media` storage bucket.
+
+3. Create a `.env` file from the template:
+   ```bash
+   cp .env.example .env
+   ```
+   Set `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY` to your project's API URL and publishable/anon key.
+
+4. Start the development server:
+   ```bash
+   npx expo start -c
+   ```
+
+## Scripts
+
+```bash
+npm start           # Start Expo dev server
+npm run android     # Start targeting Android
+npm run ios         # Start targeting iOS
+npm run web         # Start targeting web
+npm run lint        # Run ESLint
+npx tsc --noEmit    # Run TypeScript type check
+```
+
+## License
+
+See [LICENSE](./LICENSE) for details.
