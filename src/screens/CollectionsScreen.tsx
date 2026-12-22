@@ -54,9 +54,29 @@ export function CollectionsScreen({
   }, [activeSpace]);
 
   useEffect(() => {
-    setLoading(true);
-    load();
-  }, [load, refreshSignal]);
+    let active = true;
+    fetchCollections(activeSpace)
+      .then((data) => {
+        if (active) setCollections(data);
+      })
+      .catch((err) => {
+        if (active) {
+          Alert.alert(
+            'Could not load collections',
+            err instanceof Error ? err.message : 'Please try again.',
+          );
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setLoading(false);
+          setRefreshing(false);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [activeSpace, refreshSignal]);
 
   async function handleCreate() {
     if (!user || !name.trim()) return;

@@ -199,13 +199,11 @@ export async function fetchMoments(
   const { data, error } = await query;
   if (error) throw error;
 
-  const rawRows = (data ?? []) as Array<
-    Moment & {
-      media?: MomentMedia[];
-      collection?: { name: string } | null;
-      author?: { display_name: string } | null;
-    }
-  >;
+  const rawRows = (data ?? []) as (Moment & {
+    media?: MomentMedia[];
+    collection?: { name: string } | null;
+    author?: { display_name: string } | null;
+  })[];
 
   const allMedia: MomentMedia[] = rawRows.flatMap((row) => row.media ?? []);
   const signedMedia = await signMediaUrls(allMedia);
@@ -273,14 +271,14 @@ export async function createMoment(
   if (error) throw error;
 
   if (input.media.length > 0) {
-    const uploadedRows: Array<{
+    const uploadedRows: {
       moment_id: string;
       kind: MediaKind;
       storage_path: string;
       duration_ms: number | null;
       mime_type: string;
       sort_order: number;
-    }> = [];
+    }[] = [];
 
     for (let i = 0; i < input.media.length; i += 1) {
       const item = input.media[i];

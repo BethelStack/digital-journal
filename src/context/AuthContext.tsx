@@ -68,7 +68,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!isSupabaseConfigured || !supabase) {
-      setLoading(false);
       return;
     }
 
@@ -95,11 +94,35 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (session?.user?.id) {
-      refreshProfile();
-      refreshSharedPages();
-    }
-  }, [session?.user?.id, refreshProfile, refreshSharedPages]);
+    const uid = session?.user?.id;
+    if (!uid || !isSupabaseConfigured) return;
+
+    let active = true;
+    fetchProfile(uid)
+      .then((data) => {
+        if (active) setProfile(data);
+      })
+      .catch(() => {});
+
+    fetchMySharedPages()
+      .then((pages) => {
+        if (!active) return;
+        setSharedPages(pages);
+        setActiveSpace((current) => {
+          if (current.type === 'shared' && current.sharedPage) {
+            const updated = pages.find((p) => p.id === current.sharedPage?.id);
+            if (!updated) return { type: 'private', sharedPage: null };
+            return { type: 'shared', sharedPage: updated };
+          }
+          return current;
+        });
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, [session?.user?.id]);
 
   const signOut = useCallback(async () => {
     if (supabase) {
