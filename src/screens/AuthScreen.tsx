@@ -59,14 +59,41 @@ export function AuthScreen() {
         });
         if (signUpError) throw signUpError;
         if (!data.session) {
-          setNotice(
-            'Account created! Check your email to confirm your address, then sign in here.',
-          );
+          if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+            setError(
+              'An account with this email already exists. Try signing in with your password, or tap "Forgot password?" below.',
+            );
+          } else {
+            setNotice(
+              'Account created! Check your email to confirm your address, then sign in here.',
+            );
+          }
           setMode('signin');
         }
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleForgotPassword() {
+    setError(null);
+    setNotice(null);
+    const trimmedEmail = email.trim().toLowerCase();
+    if (!trimmedEmail) {
+      setError('Enter your email above first, then tap "Forgot password?".');
+      return;
+    }
+    setLoading(true);
+    try {
+      const sb = requireSupabase();
+      const { error: resetError } = await sb.auth.resetPasswordForEmail(trimmedEmail);
+      if (resetError) throw resetError;
+      setNotice('Password reset link sent! Check your email inbox (and spam folder).');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not send reset email.');
     } finally {
       setLoading(false);
     }
@@ -168,6 +195,12 @@ export function AuthScreen() {
               onPress={handleSubmit}
               loading={loading}
             />
+
+            {mode === 'signin' ? (
+              <Pressable onPress={handleForgotPassword} style={styles.forgotBtn}>
+                <Text style={styles.forgotText}>Forgot password?</Text>
+              </Pressable>
+            ) : null}
           </View>
 
           <Text style={styles.helper}>
@@ -193,6 +226,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     padding: Spacing.lg,
     gap: Spacing.xl,
+    width: '100%',
+    maxWidth: 440,
+    alignSelf: 'center',
   },
   header: {
     alignItems: 'center',
@@ -286,5 +322,15 @@ const styles = StyleSheet.create({
     color: Colors.inkSubtle,
     textAlign: 'center',
     paddingHorizontal: Spacing.sm,
+  },
+  forgotBtn: {
+    alignSelf: 'center',
+    paddingVertical: 4,
+    marginTop: -6,
+  },
+  forgotText: {
+    fontSize: 13.5,
+    fontWeight: '600',
+    color: Colors.sageDark,
   },
 });
