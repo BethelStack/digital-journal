@@ -28,6 +28,9 @@ export interface CreateMomentInput {
   mood: MoodKey | null;
   noteQuote: string;
   noteQuoteSource: string;
+  linkUrl: string;
+  linkLabel: string;
+  isPinned?: boolean;
   tags: string[];
   media: LocalMediaDraft[];
 }
@@ -183,6 +186,7 @@ export async function fetchMoments(
       '*, media:moment_media(*), collection:collections(name), author:profiles(display_name)',
     )
     .eq('space_type', space.type)
+    .order('is_pinned', { ascending: false })
     .order('recorded_at', { ascending: false })
     .limit(100);
 
@@ -263,6 +267,9 @@ export async function createMoment(
       mood: input.mood,
       note_quote: input.noteQuote.trim() || null,
       note_quote_source: input.noteQuoteSource.trim() || null,
+      link_url: input.linkUrl.trim() || null,
+      link_label: input.linkLabel.trim() || null,
+      is_pinned: Boolean(input.isPinned),
       tags: input.tags,
       recorded_at: new Date().toISOString(),
     })
@@ -298,6 +305,15 @@ export async function createMoment(
   }
 
   return moment as Moment;
+}
+
+export async function toggleMomentPin(momentId: string, isPinned: boolean): Promise<void> {
+  const sb = requireSupabase();
+  const { error } = await sb
+    .from('moments')
+    .update({ is_pinned: isPinned })
+    .eq('id', momentId);
+  if (error) throw error;
 }
 
 export async function deleteMoment(moment: Moment): Promise<void> {

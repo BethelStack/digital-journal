@@ -58,6 +58,10 @@ export interface Moment {
   /** Optional quote, Bible verse, or saved line (never required). */
   note_quote: string | null;
   note_quote_source: string | null;
+  /** Optional saved link (e.g. TikTok, Maps, article, YouTube). */
+  link_url: string | null;
+  link_label: string | null;
+  is_pinned?: boolean;
   tags: string[];
   recorded_at: string;
   created_at: string;
