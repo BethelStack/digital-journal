@@ -1,263 +1,347 @@
 import React from 'react';
-import { Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
-import { formatEntryDate } from '../lib/format';
-import { Colors, MOOD_OPTIONS, Radius, Spacing } from '../theme/colors';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { extractDomain, formatDuration, formatShortDate } from '../lib/format';
+import { Colors, Fonts, MOOD_OPTIONS, Radius } from '../theme/colors';
 import type { Moment } from '../types/models';
-import { VideoPreview, VoiceNotePlayer } from './MediaPlayers';
 
 interface MomentCardProps {
   moment: Moment;
-  isOwn: boolean;
+  index: number;
   showAuthor?: boolean;
-  onDelete: (moment: Moment) => void;
+  onPress: (moment: Moment) => void;
+}
+
+const IMAGE_HEIGHTS = [165, 220, 145, 200, 185, 235];
+
+function pickCardTint(id: string, index: number): string {
+  const hash = id.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), index);
+  return Colors.cardTints[hash % Colors.cardTints.length];
 }
 
 export function MomentCard({
   moment,
-  isOwn,
+  index,
   showAuthor = false,
-  onDelete,
+  onPress,
 }: MomentCardProps) {
+  const tint = pickCardTint(moment.id, index);
   const moodObj = moment.mood
     ? MOOD_OPTIONS.find((m) => m.key === moment.mood)
     : null;
 
-  const images = (moment.media ?? []).filter((m) => m.kind === 'image' && m.signed_url);
-  const videos = (moment.media ?? []).filter((m) => m.kind === 'video' && m.signed_url);
-  const audios = (moment.media ?? []).filter((m) => m.kind === 'audio' && m.signed_url);
+  const firstImage = (moment.media ?? []).find((m) => m.kind === 'image' && m.signed_url);
+  const firstVideo = (moment.media ?? []).find((m) => m.kind === 'video' && m.signed_url);
+  const firstAudio = (moment.media ?? []).find((m) => m.kind === 'audio' && m.signed_url);
+  const imageCount = (moment.media ?? []).filter((m) => m.kind === 'image').length;
+  const domain = extractDomain(moment.link_url);
 
-  function promptDelete() {
-    Alert.alert(
-      'Delete this moment?',
-      'This will remove the entry and its attached media.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Delete', style: 'destructive', onPress: () => onDelete(moment) },
-      ],
-    );
-  }
+  const imgHeight = IMAGE_HEIGHTS[index % IMAGE_HEIGHTS.length];
+  const hasTopMedia = Boolean(firstImage || firstVideo);
+
+  const primaryLabel =
+    moment.title?.trim() ||
+    moment.link_label?.trim() ||
+    (hasTopMedia ? moment.body?.trim() : null);
+
+  const footerText =
+    domain ||
+    (showAuthor && moment.author_name ? `by ${moment.author_name}` : null) ||
+    moment.collection_name ||
+    formatShortDate(moment.recorded_at);
 
   return (
-    <View style={styles.card}>
-      <View style={styles.topRow}>
-        <View style={styles.metaLeft}>
-          <Text style={styles.date}>{formatEntryDate(moment.recorded_at)}</Text>
-          {showAuthor && moment.author_name ? (
-            <Text style={styles.author}>by {moment.author_name}</Text>
-          ) : null}
+    <Pressable
+      onPress={() => onPress(moment)}
+      style={({ pressed }) => [
+        styles.card,
+        { backgroundColor: tint },
+        pressed && styles.pressed,
+      ]}
+    >
+      {/* Floating white pin badge matching reference pinned note card */}
+      {moment.is_pinned ? (
+        <View style={styles.pinBadge}>
+          <Ionicons name="pin" size={12} color={Colors.ink} />
         </View>
+      ) : null}
 
-        <View style={styles.metaRight}>
-          {moodObj ? (
-            <View style={styles.moodPill}>
-              <Text style={styles.moodEmoji}>{moodObj.emoji}</Text>
-              <Text style={styles.moodText}>{moodObj.label}</Text>
+      {/* Top photo or video thumbnail */}
+      {firstImage ? (
+        <View style={[styles.mediaFrame, { height: imgHeight }]}>
+          <Image
+            source={{ uri: firstImage.signed_url }}
+            style={styles.mediaImage}
+            resizeMode="cover"
+          />
+          {imageCount > 1 ? (
+            <View style={styles.countBadge}>
+              <Text style={styles.countBadgeText}>+{imageCount - 1}</Text>
             </View>
           ) : null}
-          {isOwn ? (
-            <Pressable
-              onPress={promptDelete}
-              hitSlop={10}
-              style={styles.moreBtn}
-            >
-              <Text style={styles.moreText}>•••</Text>
-            </Pressable>
+          {firstVideo ? (
+            <View style={styles.videoCornerBadge}>
+              <Ionicons name="play" size={12} color={Colors.white} />
+            </View>
           ) : null}
+        </View>
+      ) : firstVideo ? (
+        <View style={[styles.videoFrame, { height: imgHeight }]}>
+          <View style={styles.videoPlayCircle}>
+            <Ionicons name="play" size={24} color={Colors.ink} style={styles.playShift} />
+          </View>
+          <View style={styles.videoLabelRow}>
+            <Ionicons name="videocam-outline" size={12} color="rgba(255,255,255,0.85)" />
+            <Text style={styles.videoLabelText}>
+              {firstVideo.duration_ms ? formatDuration(firstVideo.duration_ms) : 'Video'}
+            </Text>
+          </View>
+        </View>
+      ) : null}
+
+      {/* Card copy body */}
+      <View style={styles.content}>
+        {/* Audio badge if present */}
+        {firstAudio ? (
+          <View style={styles.audioPill}>
+            <Ionicons name="mic" size={13} color={Colors.sageDark} />
+            <Text style={styles.audioPillText}>
+              Voice · {formatDuration(firstAudio.duration_ms)}
+            </Text>
+          </View>
+        ) : null}
+
+        {/* Editorial quote tile */}
+        {moment.note_quote && !hasTopMedia ? (
+          <View style={styles.quoteWrap}>
+            <Text style={styles.quoteText} numberOfLines={5}>
+              “{moment.note_quote}”
+            </Text>
+            {moment.note_quote_source ? (
+              <Text style={styles.quoteSource} numberOfLines={1}>
+                — {moment.note_quote_source}
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
+
+        {/* Title / primary caption */}
+        {primaryLabel ? (
+          <Text
+            style={[styles.title, moment.is_pinned && !hasTopMedia && styles.pinnedTitle]}
+            numberOfLines={hasTopMedia ? 2 : 3}
+          >
+            {primaryLabel}
+          </Text>
+        ) : null}
+
+        {/* Thought body preview for non-media cards */}
+        {!hasTopMedia && moment.body ? (
+          <Text
+            style={styles.body}
+            numberOfLines={moment.note_quote ? 4 : 9}
+          >
+            {moment.body}
+          </Text>
+        ) : null}
+
+        {/* Link chip when media + link both exist, or standalone link */}
+        {domain && !hasTopMedia ? (
+          <View style={styles.linkRow}>
+            <Ionicons name="link-outline" size={12} color={Colors.inkMuted} />
+            <Text style={styles.linkDomain} numberOfLines={1}>
+              {domain}
+            </Text>
+          </View>
+        ) : null}
+
+        {/* Compact footer row: domain/collection/date + subtle mood emoji */}
+        <View style={styles.footer}>
+          <Text style={styles.footerText} numberOfLines={1}>
+            {footerText}
+          </Text>
+          {moodObj ? <Text style={styles.moodEmoji}>{moodObj.emoji}</Text> : null}
         </View>
       </View>
-
-      {moment.title ? <Text style={styles.title}>{moment.title}</Text> : null}
-
-      {moment.body ? <Text style={styles.body}>{moment.body}</Text> : null}
-
-      {images.length > 0 ? (
-        <View style={styles.imageGrid}>
-          {images.map((img) => (
-            <Image
-              key={img.id}
-              source={{ uri: img.signed_url }}
-              style={[
-                styles.image,
-                images.length === 1 ? styles.imageSingle : styles.imageMulti,
-              ]}
-              resizeMode="cover"
-            />
-          ))}
-        </View>
-      ) : null}
-
-      {videos.map((vid) => (
-        <VideoPreview key={vid.id} uri={vid.signed_url!} height={220} />
-      ))}
-
-      {audios.map((aud) => (
-        <VoiceNotePlayer
-          key={aud.id}
-          uri={aud.signed_url!}
-          durationMs={aud.duration_ms}
-        />
-      ))}
-
-      {moment.note_quote ? (
-        <View style={styles.quoteBlock}>
-          <Text style={styles.quoteText}>“{moment.note_quote}”</Text>
-          {moment.note_quote_source ? (
-            <Text style={styles.quoteSource}>— {moment.note_quote_source}</Text>
-          ) : null}
-        </View>
-      ) : null}
-
-      {moment.collection_name || moment.tags.length > 0 ? (
-        <View style={styles.footerRow}>
-          {moment.collection_name ? (
-            <View style={styles.collectionPill}>
-              <Text style={styles.collectionText}>{moment.collection_name}</Text>
-            </View>
-          ) : null}
-          {moment.tags.map((tag) => (
-            <View key={tag} style={styles.tagPill}>
-              <Text style={styles.tagText}>#{tag}</Text>
-            </View>
-          ))}
-        </View>
-      ) : null}
-    </View>
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.border,
     borderRadius: Radius.lg,
-    padding: Spacing.md + 2,
-    gap: 12,
+    overflow: 'hidden',
+    position: 'relative',
   },
-  topRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  metaLeft: {
-    flex: 1,
-    gap: 2,
-  },
-  date: {
-    fontSize: 12.5,
-    fontWeight: '600',
-    color: Colors.inkSubtle,
-  },
-  author: {
-    fontSize: 12,
-    color: Colors.terracotta,
-    fontWeight: '600',
-  },
-  metaRight: {
-    flexDirection: 'row',
+  pinBadge: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    zIndex: 4,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255, 255, 255, 0.94)',
     alignItems: 'center',
-    gap: 6,
+    justifyContent: 'center',
+    shadowColor: Colors.shadow,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.12,
+    shadowRadius: 4,
+    elevation: 2,
   },
-  moodPill: {
+  pressed: {
+    opacity: 0.9,
+    transform: [{ scale: 0.985 }],
+  },
+  mediaFrame: {
+    width: '100%',
+    padding: 6,
+    paddingBottom: 0,
+  },
+  mediaImage: {
+    width: '100%',
+    height: '100%',
+    borderRadius: Radius.md - 2,
+    backgroundColor: Colors.surfaceMuted,
+  },
+  countBadge: {
+    position: 'absolute',
+    right: 16,
+    top: 16,
+    backgroundColor: 'rgba(28, 32, 36, 0.72)',
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: Radius.pill,
+  },
+  countBadgeText: {
+    color: Colors.white,
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  videoCornerBadge: {
+    position: 'absolute',
+    left: 16,
+    top: 16,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: 'rgba(28, 32, 36, 0.72)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  videoFrame: {
+    margin: 8,
+    marginBottom: 0,
+    borderRadius: Radius.md - 2,
+    backgroundColor: '#2B302C',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  videoPlayCircle: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: 'rgba(255, 255, 255, 0.92)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  playShift: {
+    marginLeft: 2,
+  },
+  videoLabelRow: {
+    position: 'absolute',
+    bottom: 10,
+    left: 10,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: Colors.sageSoft,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: Radius.pill,
+  },
+  videoLabelText: {
+    color: Colors.white,
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  content: {
+    paddingHorizontal: 11,
+    paddingTop: 10,
+    paddingBottom: 11,
+    gap: 6,
+  },
+  audioPill: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: 'rgba(255, 255, 255, 0.72)',
     paddingHorizontal: 9,
     paddingVertical: 4,
     borderRadius: Radius.pill,
+  },
+  audioPillText: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: Colors.sageDark,
+  },
+  quoteWrap: {
+    gap: 4,
+    paddingVertical: 2,
+  },
+  quoteText: {
+    fontFamily: Fonts.serif,
+    fontSize: 14.5,
+    lineHeight: 20,
+    fontStyle: 'italic',
+    color: Colors.ink,
+  },
+  quoteSource: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: Colors.inkMuted,
+  },
+  title: {
+    fontSize: 13.5,
+    lineHeight: 18,
+    fontWeight: '600',
+    color: Colors.ink,
+    letterSpacing: -0.1,
+  },
+  pinnedTitle: {
+    paddingRight: 24,
+  },
+  body: {
+    fontSize: 12.5,
+    lineHeight: 18.5,
+    color: Colors.ink,
+  },
+  linkRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  linkDomain: {
+    fontSize: 11.5,
+    color: Colors.inkMuted,
+    fontWeight: '500',
+  },
+  footer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 6,
+    marginTop: 1,
+  },
+  footerText: {
+    flex: 1,
+    fontSize: 11.5,
+    color: Colors.inkSubtle,
+    fontWeight: '500',
   },
   moodEmoji: {
     fontSize: 12,
-  },
-  moodText: {
-    fontSize: 11.5,
-    fontWeight: '600',
-    color: Colors.sageDark,
-  },
-  moreBtn: {
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-  },
-  moreText: {
-    fontSize: 13,
-    color: Colors.inkSubtle,
-    letterSpacing: 1,
-  },
-  title: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: Colors.ink,
-    letterSpacing: -0.2,
-  },
-  body: {
-    fontSize: 15,
-    lineHeight: 23,
-    color: Colors.ink,
-  },
-  imageGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  image: {
-    borderRadius: Radius.md,
-    backgroundColor: Colors.surfaceMuted,
-  },
-  imageSingle: {
-    width: '100%',
-    height: 240,
-  },
-  imageMulti: {
-    width: '48.5%',
-    height: 140,
-  },
-  quoteBlock: {
-    backgroundColor: Colors.backgroundAlt,
-    borderLeftWidth: 3,
-    borderLeftColor: Colors.sage,
-    borderRadius: Radius.sm,
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    gap: 4,
-  },
-  quoteText: {
-    fontSize: 14.5,
-    lineHeight: 21,
-    color: Colors.ink,
-    fontStyle: 'italic',
-  },
-  quoteSource: {
-    fontSize: 12.5,
-    color: Colors.inkMuted,
-    fontWeight: '600',
-  },
-  footerRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-    paddingTop: 2,
-  },
-  collectionPill: {
-    backgroundColor: Colors.sageSoft,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: Radius.pill,
-  },
-  collectionText: {
-    fontSize: 11.5,
-    fontWeight: '600',
-    color: Colors.sageDark,
-  },
-  tagPill: {
-    backgroundColor: Colors.surfaceMuted,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    borderRadius: Radius.pill,
-  },
-  tagText: {
-    fontSize: 11.5,
-    color: Colors.inkMuted,
   },
 });

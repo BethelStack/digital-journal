@@ -7,6 +7,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../context/AuthContext';
 import { Colors, Radius, Spacing } from '../theme/colors';
 
@@ -21,7 +22,7 @@ export function SpaceSwitcher({ onManageSpaces }: SpaceSwitcherProps) {
   const label =
     activeSpace.type === 'private'
       ? 'Private'
-      : activeSpace.sharedPage?.name ?? 'Shared page';
+      : activeSpace.sharedPage?.name ?? 'Shared';
 
   return (
     <>
@@ -29,16 +30,14 @@ export function SpaceSwitcher({ onManageSpaces }: SpaceSwitcherProps) {
         onPress={() => setOpen(true)}
         style={({ pressed }) => [styles.pill, pressed && styles.pillPressed]}
       >
-        <View
-          style={[
-            styles.dot,
-            activeSpace.type === 'shared' ? styles.dotShared : styles.dotPrivate,
-          ]}
+        <Ionicons
+          name={activeSpace.type === 'shared' ? 'people-outline' : 'lock-closed-outline'}
+          size={13}
+          color={activeSpace.type === 'shared' ? Colors.terracotta : Colors.inkMuted}
         />
         <Text style={styles.pillText} numberOfLines={1}>
           {label}
         </Text>
-        <Text style={styles.chevron}>▾</Text>
       </Pressable>
 
       <Modal
@@ -67,14 +66,14 @@ export function SpaceSwitcher({ onManageSpaces }: SpaceSwitcherProps) {
                 ]}
               >
                 <View style={[styles.optionIcon, styles.iconPrivate]}>
-                  <Text style={styles.optionIconText}>🔒</Text>
+                  <Ionicons name="lock-closed-outline" size={18} color={Colors.sageDark} />
                 </View>
                 <View style={styles.optionCopy}>
                   <Text style={styles.optionTitle}>Private</Text>
                   <Text style={styles.optionMeta}>Only visible to you</Text>
                 </View>
                 {activeSpace.type === 'private' ? (
-                  <Text style={styles.check}>✓</Text>
+                  <Ionicons name="checkmark" size={18} color={Colors.sageDark} />
                 ) : null}
               </Pressable>
 
@@ -96,13 +95,15 @@ export function SpaceSwitcher({ onManageSpaces }: SpaceSwitcherProps) {
                     style={[styles.option, selected && styles.optionActive]}
                   >
                     <View style={[styles.optionIcon, styles.iconShared]}>
-                      <Text style={styles.optionIconText}>✦</Text>
+                      <Ionicons name="people-outline" size={18} color={Colors.terracotta} />
                     </View>
                     <View style={styles.optionCopy}>
                       <Text style={styles.optionTitle}>{page.name}</Text>
                       <Text style={styles.optionMeta}>@{page.handle}</Text>
                     </View>
-                    {selected ? <Text style={styles.check}>✓</Text> : null}
+                    {selected ? (
+                      <Ionicons name="checkmark" size={18} color={Colors.sageDark} />
+                    ) : null}
                   </Pressable>
                 );
               })}
@@ -130,48 +131,34 @@ const styles = StyleSheet.create({
   pill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
+    gap: 5,
+    backgroundColor: Colors.surfaceMuted,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
     borderRadius: Radius.pill,
-    maxWidth: 210,
+    maxWidth: 160,
   },
   pillPressed: {
-    opacity: 0.8,
-  },
-  dot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-  },
-  dotPrivate: {
-    backgroundColor: Colors.sage,
-  },
-  dotShared: {
-    backgroundColor: Colors.terracotta,
+    opacity: 0.78,
   },
   pillText: {
-    fontSize: 13.5,
+    fontSize: 12.5,
     fontWeight: '600',
     color: Colors.ink,
     flexShrink: 1,
   },
-  chevron: {
-    fontSize: 11,
-    color: Colors.inkSubtle,
-  },
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(46, 49, 44, 0.35)',
+    backgroundColor: 'rgba(28, 32, 36, 0.35)',
     justifyContent: 'flex-end',
+    alignItems: 'center',
   },
   sheet: {
+    width: '100%',
+    maxWidth: 520,
     backgroundColor: Colors.background,
-    borderTopLeftRadius: Radius.lg + 4,
-    borderTopRightRadius: Radius.lg + 4,
+    borderTopLeftRadius: Radius.xl,
+    borderTopRightRadius: Radius.xl,
     padding: Spacing.lg,
     paddingBottom: Spacing.xl,
     maxHeight: '75%',
@@ -179,7 +166,7 @@ const styles = StyleSheet.create({
   },
   handle: {
     alignSelf: 'center',
-    width: 40,
+    width: 38,
     height: 4,
     borderRadius: 2,
     backgroundColor: Colors.borderStrong,
@@ -237,9 +224,6 @@ const styles = StyleSheet.create({
   iconShared: {
     backgroundColor: Colors.terracottaSoft,
   },
-  optionIconText: {
-    fontSize: 16,
-  },
   optionCopy: {
     flex: 1,
     gap: 2,
@@ -252,11 +236,6 @@ const styles = StyleSheet.create({
   optionMeta: {
     fontSize: 12.5,
     color: Colors.inkMuted,
-  },
-  check: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: Colors.sageDark,
   },
   manageBtn: {
     backgroundColor: Colors.surface,
