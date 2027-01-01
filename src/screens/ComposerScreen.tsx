@@ -27,6 +27,7 @@ import type { Collection } from '../types/models';
 import { Button } from '../components/Button';
 import { Input } from '../components/Input';
 import { VideoPreview, VoiceNotePlayer } from '../components/MediaPlayers';
+import { CameraModal, type CapturedMedia } from '../components/CameraModal';
 
 interface ComposerScreenProps {
   onSaved: () => void;
@@ -49,6 +50,7 @@ export function ComposerScreen({ onSaved, onCancel }: ComposerScreenProps) {
   const [collections, setCollections] = useState<Collection[]>([]);
   const [collectionId, setCollectionId] = useState<string | null>(null);
   const [media, setMedia] = useState<LocalMediaDraft[]>([]);
+  const [cameraOpen, setCameraOpen] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
@@ -78,7 +80,7 @@ export function ComposerScreen({ onSaved, onCancel }: ComposerScreenProps) {
 
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: kind === 'image' ? ['images'] : ['videos'],
-      quality: 0.85,
+      quality: 0.95,
       allowsMultipleSelection: kind === 'image',
       selectionLimit: kind === 'image' ? 4 : 1,
     });
@@ -95,25 +97,15 @@ export function ComposerScreen({ onSaved, onCancel }: ComposerScreenProps) {
     setMedia((prev) => [...prev, ...drafts]);
   }
 
-  async function capturePhoto() {
-    const perm = await ImagePicker.requestCameraPermissionsAsync();
-    if (!perm.granted) {
-      Alert.alert('Permission needed', 'Please allow camera access to take a photo.');
-      return;
-    }
-    const result = await ImagePicker.launchCameraAsync({
-      mediaTypes: ['images'],
-      quality: 0.85,
-    });
-    if (result.canceled || !result.assets[0]) return;
-    const asset = result.assets[0];
+  function handleCameraCapture(captured: CapturedMedia) {
     setMedia((prev) => [
       ...prev,
       {
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-        kind: 'image',
-        uri: asset.uri,
-        mimeType: asset.mimeType || 'image/jpeg',
+        kind: captured.kind,
+        uri: captured.uri,
+        mimeType: captured.mimeType,
+        durationMs: captured.durationMs ?? null,
       },
     ]);
   }
@@ -285,7 +277,7 @@ export function ComposerScreen({ onSaved, onCancel }: ComposerScreenProps) {
               <Text style={styles.mediaBtnText}>Photo</Text>
             </Pressable>
             <Pressable
-              onPress={capturePhoto}
+              onPress={() => setCameraOpen(true)}
               style={({ pressed }) => [styles.mediaBtn, pressed && styles.pressed]}
             >
               <Ionicons name="camera-outline" size={20} color={Colors.ink} />
@@ -496,6 +488,13 @@ export function ComposerScreen({ onSaved, onCancel }: ComposerScreenProps) {
           style={styles.saveBtn}
         />
       </ScrollView>
+
+      <CameraModal
+        visible={cameraOpen}
+        onClose={() => setCameraOpen(false)}
+        onCapture={handleCameraCapture}
+        onOpenGallery={() => pickFromLibrary('image')}
+      />
     </KeyboardAvoidingView>
   );
 }

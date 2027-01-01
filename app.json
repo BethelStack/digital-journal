@@ -38,7 +38,15 @@
         }
       ],
       "expo-asset",
-      "expo-font"
+      "expo-font",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow Daybook to use your camera to take clear photos and videos for your journal.",
+          "microphonePermission": "Allow Daybook to use your microphone when recording videos.",
+          "recordAudioAndroid": true
+        }
+      ]
     ]
   }
 }
