@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { extractDomain, formatDuration, formatShortDate } from '../lib/format';
 import { Colors, Fonts, MOOD_OPTIONS, Radius } from '../theme/colors';
 import type { Moment } from '../types/models';
+import { RichTextView } from './RichTextView';
 
 interface MomentCardProps {
   moment: Moment;
@@ -137,12 +138,11 @@ export function MomentCard({
 
         {/* Thought body preview for non-media cards */}
         {!hasTopMedia && moment.body ? (
-          <Text
-            style={styles.body}
-            numberOfLines={moment.note_quote ? 4 : 9}
-          >
-            {moment.body}
-          </Text>
+          <RichTextView
+            text={moment.body}
+            compact
+            maxLines={moment.note_quote ? 4 : 9}
+          />
         ) : null}
 
         {/* Link chip when media + link both exist, or standalone link */}

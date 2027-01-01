@@ -307,6 +307,15 @@ export async function createMoment(
   return moment as Moment;
 }
 
+export async function updateMomentBody(momentId: string, body: string): Promise<void> {
+  const sb = requireSupabase();
+  const { error } = await sb
+    .from('moments')
+    .update({ body })
+    .eq('id', momentId);
+  if (error) throw error;
+}
+
 export async function toggleMomentPin(momentId: string, isPinned: boolean): Promise<void> {
   const sb = requireSupabase();
   const { error } = await sb

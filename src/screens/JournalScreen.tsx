@@ -14,7 +14,8 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../context/AuthContext';
-import { deleteMoment, fetchMoments, toggleMomentPin } from '../lib/api';
+import { deleteMoment, fetchMoments, toggleMomentPin, updateMomentBody } from '../lib/api';
+import { toggleCheckboxLine } from '../lib/richText';
 import { Colors, Fonts, MOOD_OPTIONS, Radius, Spacing, type MoodKey } from '../theme/colors';
 import type { Collection, Moment } from '../types/models';
 import { MomentCard } from '../components/MomentCard';
@@ -180,6 +181,25 @@ export function JournalScreen({
     } catch (err) {
       Alert.alert(
         'Could not update pin',
+        err instanceof Error ? err.message : 'Please try again.',
+      );
+    }
+  }
+
+  async function handleToggleCheckbox(moment: Moment, lineIndex: number) {
+    if (!moment.body) return;
+    const nextBody = toggleCheckboxLine(moment.body, lineIndex);
+    setMoments((prev) =>
+      prev.map((item) => (item.id === moment.id ? { ...item, body: nextBody } : item)),
+    );
+    setSelectedMoment((cur) =>
+      cur && cur.id === moment.id ? { ...cur, body: nextBody } : cur,
+    );
+    try {
+      await updateMomentBody(moment.id, nextBody);
+    } catch (err) {
+      Alert.alert(
+        'Could not save checkbox',
         err instanceof Error ? err.message : 'Please try again.',
       );
     }
@@ -410,6 +430,7 @@ export function JournalScreen({
         showAuthor={activeSpace.type === 'shared'}
         onClose={() => setSelectedMoment(null)}
         onTogglePin={handleTogglePin}
+        onToggleCheckbox={handleToggleCheckbox}
         onDelete={handleDelete}
       />
     </View>

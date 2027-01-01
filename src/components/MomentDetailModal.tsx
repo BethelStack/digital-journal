@@ -16,6 +16,7 @@ import { extractDomain, formatEntryDate, normalizeUrl } from '../lib/format';
 import { Colors, Fonts, MOOD_OPTIONS, Radius, Spacing } from '../theme/colors';
 import type { Moment } from '../types/models';
 import { VideoPreview, VoiceNotePlayer } from './MediaPlayers';
+import { RichTextView } from './RichTextView';
 
 interface MomentDetailModalProps {
   moment: Moment | null;
@@ -23,6 +24,7 @@ interface MomentDetailModalProps {
   showAuthor?: boolean;
   onClose: () => void;
   onTogglePin: (moment: Moment) => void;
+  onToggleCheckbox: (moment: Moment, lineIndex: number) => void;
   onDelete: (moment: Moment) => void;
 }
 
@@ -32,6 +34,7 @@ export function MomentDetailModal({
   showAuthor = false,
   onClose,
   onTogglePin,
+  onToggleCheckbox,
   onDelete,
 }: MomentDetailModalProps) {
   if (!moment) return null;
@@ -149,7 +152,14 @@ export function MomentDetailModal({
               />
             ))}
 
-            {moment.body ? <Text style={styles.body}>{moment.body}</Text> : null}
+            {moment.body ? (
+              <RichTextView
+                text={moment.body}
+                onToggleCheckbox={
+                  isOwn ? (lineIdx) => onToggleCheckbox(moment, lineIdx) : undefined
+                }
+              />
+            ) : null}
 
             {moment.note_quote ? (
               <View style={styles.quoteBlock}>
