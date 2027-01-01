@@ -37,7 +37,8 @@
           "cameraPermission": "Allow access to your camera to capture photos and videos for your journal."
         }
       ],
-      "expo-asset"
+      "expo-asset",
+      "expo-font"
     ]
   }
 }
