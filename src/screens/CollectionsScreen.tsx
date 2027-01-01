@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import { useAuth } from '../context/AuthContext';
 import { createCollection, deleteCollection, fetchCollections } from '../lib/api';
-import { Colors, Radius, Spacing } from '../theme/colors';
+import { Colors, Fonts, Radius, Spacing } from '../theme/colors';
 import type { Collection } from '../types/models';
 import { Button } from '../components/Button';
 import { Input } from '../components/Input';
@@ -298,8 +298,8 @@ const styles = StyleSheet.create({
     gap: 3,
   },
   title: {
-    fontSize: 28,
-    fontWeight: '700',
+    fontFamily: Fonts.serif,
+    fontSize: 26,
     color: Colors.ink,
     letterSpacing: -0.4,
   },
@@ -308,7 +308,7 @@ const styles = StyleSheet.create({
     color: Colors.inkMuted,
   },
   addPill: {
-    backgroundColor: Colors.sage,
+    backgroundColor: Colors.inkPill,
     paddingHorizontal: 14,
     paddingVertical: 9,
     borderRadius: Radius.pill,

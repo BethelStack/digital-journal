@@ -1,12 +1,15 @@
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { BlurView } from 'expo-blur';
+import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
 import { AuthProvider, useAuth } from './src/context/AuthContext';
 import { SetupScreen } from './src/components/SetupScreen';
@@ -16,14 +19,13 @@ import { JournalScreen } from './src/screens/JournalScreen';
 import { ComposerScreen } from './src/screens/ComposerScreen';
 import { CollectionsScreen } from './src/screens/CollectionsScreen';
 import { SpacesScreen } from './src/screens/SpacesScreen';
-import { APP_CONFIG } from './src/config/app';
-import { Colors, Radius } from './src/theme/colors';
+import { Colors, Fonts, Radius } from './src/theme/colors';
 import type { Collection } from './src/types/models';
 
 type TabKey = 'journal' | 'new' | 'collections' | 'spaces';
 
 function MainApp() {
-  const { configured, loading, session, activeSpace } = useAuth();
+  const { configured, loading, session, profile, user, activeSpace } = useAuth();
   const [tab, setTab] = useState<TabKey>('journal');
   const [activeCollection, setActiveCollection] = useState<Collection | null>(null);
   const [refreshSignal, setRefreshSignal] = useState(0);
@@ -53,97 +55,157 @@ function MainApp() {
     return <AuthScreen />;
   }
 
+  const headerTitle =
+    tab === 'collections'
+      ? 'my shelves'
+      : tab === 'spaces'
+        ? 'spaces & account'
+        : visibleCollection
+          ? visibleCollection.name.toLowerCase()
+          : activeSpace.type === 'shared'
+            ? (activeSpace.sharedPage?.name ?? 'shared page').toLowerCase()
+            : 'my journal';
+
+  const avatarLetter = (profile?.display_name || user?.email || 'D')
+    .slice(0, 1)
+    .toUpperCase();
+
   return (
-    <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
-      {tab !== 'new' ? (
-        <View style={styles.topBar}>
-          <Text style={styles.brand}>{APP_CONFIG.name}</Text>
-          <SpaceSwitcher onManageSpaces={() => setTab('spaces')} />
-        </View>
-      ) : null}
+    <SafeAreaView style={styles.outer} edges={['top', 'left', 'right']}>
+      <View style={styles.shell}>
+        {/* Minimal editorial top header */}
+        {tab !== 'new' ? (
+          <View style={styles.topBar}>
+            <View style={styles.topLeft}>
+              {tab === 'journal' && visibleCollection ? (
+                <Pressable
+                  onPress={() => setActiveCollection(null)}
+                  hitSlop={10}
+                  style={styles.backBtn}
+                >
+                  <Ionicons name="chevron-back" size={22} color={Colors.ink} />
+                </Pressable>
+              ) : null}
+              {tab !== 'journal' ? (
+                <Text style={styles.brandTitle} numberOfLines={1}>
+                  {headerTitle}
+                </Text>
+              ) : null}
+            </View>
 
-      <View style={styles.body}>
-        {tab === 'journal' ? (
-          <JournalScreen
-            onNewMoment={() => setTab('new')}
-            activeCollection={visibleCollection}
-            onClearCollection={() => setActiveCollection(null)}
-            refreshSignal={refreshSignal}
-          />
-        ) : null}
-
-        {tab === 'new' ? (
-          <ComposerScreen
-            onSaved={() => {
-              setRefreshSignal((n) => n + 1);
-              setTab('journal');
-            }}
-            onCancel={() => setTab('journal')}
-          />
-        ) : null}
-
-        {tab === 'collections' ? (
-          <CollectionsScreen
-            onSelectCollection={(col) => {
-              setActiveCollection(col);
-              setTab('journal');
-            }}
-            refreshSignal={refreshSignal}
-          />
-        ) : null}
-
-        {tab === 'spaces' ? <SpacesScreen /> : null}
-      </View>
-
-      {tab !== 'new' ? (
-        <SafeAreaView edges={['bottom']} style={styles.tabSafe}>
-          <View style={styles.tabBar}>
-            <TabButton
-              label="Journal"
-              icon="◫"
-              active={tab === 'journal'}
-              onPress={() => setTab('journal')}
-            />
-            <Pressable
-              onPress={() => setTab('new')}
-              style={({ pressed }) => [styles.fab, pressed && styles.fabPressed]}
-            >
-              <Text style={styles.fabText}>+</Text>
-            </Pressable>
-            <TabButton
-              label="Shelves"
-              icon="▦"
-              active={tab === 'collections'}
-              onPress={() => setTab('collections')}
-            />
-            <TabButton
-              label="Spaces"
-              icon="◎"
-              active={tab === 'spaces'}
-              onPress={() => setTab('spaces')}
-            />
+            <View style={styles.topRight}>
+              <SpaceSwitcher onManageSpaces={() => setTab('spaces')} />
+              <Pressable
+                onPress={() => setTab(tab === 'spaces' ? 'journal' : 'spaces')}
+                hitSlop={10}
+                style={styles.moreBtn}
+              >
+                <Ionicons name="ellipsis-horizontal" size={20} color={Colors.ink} />
+              </Pressable>
+            </View>
           </View>
-        </SafeAreaView>
-      ) : null}
+        ) : null}
+
+        <View style={styles.body}>
+          {tab === 'journal' ? (
+            <JournalScreen
+              onNewMoment={() => setTab('new')}
+              activeCollection={visibleCollection}
+              refreshSignal={refreshSignal}
+            />
+          ) : null}
+
+          {tab === 'new' ? (
+            <ComposerScreen
+              onSaved={() => {
+                setRefreshSignal((n) => n + 1);
+                setTab('journal');
+              }}
+              onCancel={() => setTab('journal')}
+            />
+          ) : null}
+
+          {tab === 'collections' ? (
+            <CollectionsScreen
+              onSelectCollection={(col) => {
+                setActiveCollection(col);
+                setTab('journal');
+              }}
+              refreshSignal={refreshSignal}
+            />
+          ) : null}
+
+          {tab === 'spaces' ? <SpacesScreen /> : null}
+        </View>
+
+        {/* Floating frosted bottom pill dock + separate circular + button */}
+        {tab !== 'new' ? (
+          <View pointerEvents="box-none" style={styles.dockAnchor}>
+            <View style={styles.dockRow}>
+              <BlurView
+                intensity={Platform.OS === 'ios' ? 50 : 28}
+                tint="light"
+                style={styles.dockPill}
+              >
+                <DockIcon
+                  name={tab === 'journal' ? 'grid' : 'grid-outline'}
+                  active={tab === 'journal'}
+                  onPress={() => setTab('journal')}
+                />
+                <DockIcon
+                  name={tab === 'collections' ? 'albums' : 'albums-outline'}
+                  active={tab === 'collections'}
+                  onPress={() => setTab('collections')}
+                />
+                <DockIcon
+                  name={tab === 'spaces' ? 'people' : 'people-outline'}
+                  active={tab === 'spaces'}
+                  onPress={() => setTab('spaces')}
+                />
+                <Pressable
+                  onPress={() => setTab('spaces')}
+                  style={[
+                    styles.avatarDot,
+                    tab === 'spaces' && styles.avatarDotActive,
+                  ]}
+                >
+                  <Text style={styles.avatarDotText}>{avatarLetter}</Text>
+                </Pressable>
+              </BlurView>
+
+              <Pressable
+                onPress={() => setTab('new')}
+                style={({ pressed }) => [styles.fabCircle, pressed && styles.fabPressed]}
+              >
+                <Ionicons name="add" size={26} color={Colors.ink} />
+              </Pressable>
+            </View>
+          </View>
+        ) : null}
+      </View>
     </SafeAreaView>
   );
 }
 
-function TabButton({
-  label,
-  icon,
+function DockIcon({
+  name,
   active,
   onPress,
 }: {
-  label: string;
-  icon: string;
+  name: React.ComponentProps<typeof Ionicons>['name'];
   active: boolean;
   onPress: () => void;
 }) {
   return (
-    <Pressable onPress={onPress} style={styles.tabBtn}>
-      <Text style={[styles.tabIcon, active && styles.tabIconActive]}>{icon}</Text>
-      <Text style={[styles.tabLabel, active && styles.tabLabelActive]}>{label}</Text>
+    <Pressable
+      onPress={onPress}
+      style={[styles.dockIconBtn, active && styles.dockIconBtnActive]}
+    >
+      <Ionicons
+        name={name}
+        size={21}
+        color={active ? Colors.ink : Colors.inkMuted}
+      />
     </Pressable>
   );
 }
@@ -166,86 +228,132 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  container: {
+  outer: {
     flex: 1,
+    backgroundColor: Colors.background,
+    alignItems: 'center',
+  },
+  shell: {
+    flex: 1,
+    width: '100%',
+    maxWidth: 960,
     backgroundColor: Colors.background,
   },
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 20,
+    paddingHorizontal: 16,
     paddingTop: 6,
-    paddingBottom: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
+    paddingBottom: 8,
+    gap: 10,
     backgroundColor: Colors.background,
   },
-  brand: {
-    fontSize: 19,
-    fontWeight: '700',
+  topLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flex: 1,
+  },
+  backBtn: {
+    marginLeft: -4,
+    padding: 2,
+  },
+  brandTitle: {
+    fontFamily: Fonts.serif,
+    fontSize: 22,
     color: Colors.ink,
     letterSpacing: -0.3,
+    flexShrink: 1,
+  },
+  topRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  moreBtn: {
+    padding: 4,
   },
   body: {
     flex: 1,
   },
-  tabSafe: {
-    backgroundColor: Colors.surface,
-    borderTopWidth: 1,
-    borderTopColor: Colors.border,
+  dockAnchor: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: Platform.OS === 'ios' ? 24 : 18,
+    alignItems: 'center',
+    paddingHorizontal: 20,
   },
-  tabBar: {
+  dockRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-around',
-    paddingHorizontal: 12,
-    paddingTop: 8,
-    paddingBottom: 6,
+    gap: 10,
   },
-  tabBtn: {
-    flex: 1,
+  dockPill: {
+    flexDirection: 'row',
     alignItems: 'center',
-    gap: 2,
-    paddingVertical: 4,
-  },
-  tabIcon: {
-    fontSize: 18,
-    color: Colors.inkSubtle,
-  },
-  tabIconActive: {
-    color: Colors.sageDark,
-  },
-  tabLabel: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: Colors.inkSubtle,
-  },
-  tabLabelActive: {
-    color: Colors.sageDark,
-  },
-  fab: {
-    width: 50,
-    height: 50,
+    gap: 8,
+    height: 58,
+    paddingHorizontal: 10,
     borderRadius: Radius.pill,
-    backgroundColor: Colors.sage,
+    overflow: 'hidden',
+    backgroundColor: Colors.dockGlass,
+    borderWidth: 1,
+    borderColor: Colors.dockBorder,
+    shadowColor: Colors.shadow,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.12,
+    shadowRadius: 18,
+    elevation: 8,
+  },
+  dockIconBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: -22,
+  },
+  dockIconBtnActive: {
+    backgroundColor: 'rgba(28, 32, 36, 0.08)',
+  },
+  avatarDot: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: Colors.sageSoft,
+    borderWidth: 1.5,
+    borderColor: Colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginLeft: 2,
+    marginRight: 4,
+  },
+  avatarDotActive: {
+    borderColor: Colors.inkPill,
+  },
+  avatarDotText: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: Colors.sageDark,
+  },
+  fabCircle: {
+    width: 58,
+    height: 58,
+    borderRadius: 29,
+    backgroundColor: Colors.dockGlass,
+    borderWidth: 1,
+    borderColor: Colors.dockBorder,
+    alignItems: 'center',
+    justifyContent: 'center',
     shadowColor: Colors.shadow,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.16,
-    shadowRadius: 8,
-    elevation: 4,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.12,
+    shadowRadius: 18,
+    elevation: 8,
   },
   fabPressed: {
-    opacity: 0.9,
-    transform: [{ scale: 0.96 }],
-  },
-  fabText: {
-    color: Colors.white,
-    fontSize: 28,
-    fontWeight: '400',
-    lineHeight: 30,
+    opacity: 0.85,
+    transform: [{ scale: 0.95 }],
   },
 });

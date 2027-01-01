@@ -16,7 +16,7 @@ import {
   updateProfile,
 } from '../lib/api';
 import { sanitizeHandle } from '../lib/format';
-import { Colors, Radius, Spacing } from '../theme/colors';
+import { Colors, Fonts, Radius, Spacing } from '../theme/colors';
 import { Button } from '../components/Button';
 import { Input } from '../components/Input';
 import type { SharedPage } from '../types/models';
@@ -376,8 +376,8 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   title: {
-    fontSize: 28,
-    fontWeight: '700',
+    fontFamily: Fonts.serif,
+    fontSize: 26,
     color: Colors.ink,
     letterSpacing: -0.4,
   },

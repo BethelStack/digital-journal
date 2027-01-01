@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
+import { Ionicons } from '@expo/vector-icons';
 import {
   RecordingPresets,
   requestRecordingPermissionsAsync,
@@ -21,7 +22,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { createMoment, fetchCollections, type LocalMediaDraft } from '../lib/api';
 import { formatDuration } from '../lib/format';
-import { Colors, MOOD_OPTIONS, Radius, Spacing, type MoodKey } from '../theme/colors';
+import { Colors, Fonts, MOOD_OPTIONS, Radius, Spacing, type MoodKey } from '../theme/colors';
 import type { Collection } from '../types/models';
 import { Button } from '../components/Button';
 import { Input } from '../components/Input';
@@ -37,9 +38,13 @@ export function ComposerScreen({ onSaved, onCancel }: ComposerScreenProps) {
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [mood, setMood] = useState<MoodKey | null>(null);
+  const [showLink, setShowLink] = useState(false);
+  const [linkUrl, setLinkUrl] = useState('');
+  const [linkLabel, setLinkLabel] = useState('');
   const [showQuote, setShowQuote] = useState(false);
   const [noteQuote, setNoteQuote] = useState('');
   const [noteQuoteSource, setNoteQuoteSource] = useState('');
+  const [isPinned, setIsPinned] = useState(false);
   const [tagsRaw, setTagsRaw] = useState('');
   const [collections, setCollections] = useState<Collection[]>([]);
   const [collectionId, setCollectionId] = useState<string | null>(null);
@@ -166,13 +171,14 @@ export function ComposerScreen({ onSaved, onCancel }: ComposerScreenProps) {
       title.trim().length > 0 ||
       body.trim().length > 0 ||
       noteQuote.trim().length > 0 ||
+      linkUrl.trim().length > 0 ||
       mood !== null ||
       media.length > 0;
 
     if (!hasContent) {
       Alert.alert(
         'Add something first',
-        'Write a line, pick a mood, attach media, or save a short note.',
+        'Write a line, pick a mood, attach media, save a link, or add a quote.',
       );
       return;
     }
@@ -198,6 +204,9 @@ export function ComposerScreen({ onSaved, onCancel }: ComposerScreenProps) {
         mood,
         noteQuote,
         noteQuoteSource,
+        linkUrl,
+        linkLabel,
+        isPinned,
         tags,
         media,
       });
@@ -206,10 +215,14 @@ export function ComposerScreen({ onSaved, onCancel }: ComposerScreenProps) {
       setMood(null);
       setNoteQuote('');
       setNoteQuoteSource('');
+      setLinkUrl('');
+      setLinkLabel('');
+      setIsPinned(false);
       setTagsRaw('');
       setMedia([]);
       setCollectionId(null);
       setShowQuote(false);
+      setShowLink(false);
       onSaved();
     } catch (err) {
       Alert.alert(
@@ -223,8 +236,8 @@ export function ComposerScreen({ onSaved, onCancel }: ComposerScreenProps) {
 
   const destinationLabel =
     activeSpace.type === 'private'
-      ? 'Saving to Private journal'
-      : `Saving to ${activeSpace.sharedPage?.name ?? 'Shared page'}`;
+      ? 'Saving to private journal'
+      : `Saving to ${activeSpace.sharedPage?.name ?? 'shared page'}`;
 
   return (
     <KeyboardAvoidingView
@@ -237,11 +250,11 @@ export function ComposerScreen({ onSaved, onCancel }: ComposerScreenProps) {
       >
         <View style={styles.header}>
           <View style={styles.headerCopy}>
-            <Text style={styles.title}>New moment</Text>
+            <Text style={styles.title}>new moment</Text>
             <Text style={styles.destination}>{destinationLabel}</Text>
           </View>
           <Pressable onPress={onCancel} style={styles.cancelPill}>
-            <Text style={styles.cancelText}>Close</Text>
+            <Ionicons name="close" size={18} color={Colors.ink} />
           </Pressable>
         </View>
 
@@ -253,7 +266,7 @@ export function ComposerScreen({ onSaved, onCancel }: ComposerScreenProps) {
             style={styles.titleInput}
           />
           <Input
-            placeholder="What's on your mind today? Add only what you feel like keeping..."
+            placeholder="What's on your mind? Add only what you want to keep..."
             value={body}
             onChangeText={setBody}
             multiline
@@ -262,27 +275,27 @@ export function ComposerScreen({ onSaved, onCancel }: ComposerScreenProps) {
         </View>
 
         <View style={styles.section}>
-          <Text style={styles.sectionLabel}>Attach media (optional)</Text>
+          <Text style={styles.sectionLabel}>Attach (optional)</Text>
           <View style={styles.mediaButtons}>
             <Pressable
               onPress={() => pickFromLibrary('image')}
               style={({ pressed }) => [styles.mediaBtn, pressed && styles.pressed]}
             >
-              <Text style={styles.mediaBtnEmoji}>🖼️</Text>
+              <Ionicons name="image-outline" size={20} color={Colors.ink} />
               <Text style={styles.mediaBtnText}>Photo</Text>
             </Pressable>
             <Pressable
               onPress={capturePhoto}
               style={({ pressed }) => [styles.mediaBtn, pressed && styles.pressed]}
             >
-              <Text style={styles.mediaBtnEmoji}>📷</Text>
+              <Ionicons name="camera-outline" size={20} color={Colors.ink} />
               <Text style={styles.mediaBtnText}>Camera</Text>
             </Pressable>
             <Pressable
               onPress={() => pickFromLibrary('video')}
               style={({ pressed }) => [styles.mediaBtn, pressed && styles.pressed]}
             >
-              <Text style={styles.mediaBtnEmoji}>🎬</Text>
+              <Ionicons name="videocam-outline" size={20} color={Colors.ink} />
               <Text style={styles.mediaBtnText}>Video</Text>
             </Pressable>
             <Pressable
@@ -293,9 +306,11 @@ export function ComposerScreen({ onSaved, onCancel }: ComposerScreenProps) {
                 pressed && styles.pressed,
               ]}
             >
-              <Text style={styles.mediaBtnEmoji}>
-                {recorderState.isRecording ? '⏹️' : '🎙️'}
-              </Text>
+              <Ionicons
+                name={recorderState.isRecording ? 'stop-circle-outline' : 'mic-outline'}
+                size={20}
+                color={recorderState.isRecording ? Colors.danger : Colors.ink}
+              />
               <Text
                 style={[
                   styles.mediaBtnText,
@@ -331,6 +346,88 @@ export function ComposerScreen({ onSaved, onCancel }: ComposerScreenProps) {
             </View>
           ) : null}
         </View>
+
+        <View style={styles.optionalRow}>
+          <Pressable
+            onPress={() => setShowLink((prev) => !prev)}
+            style={[styles.toggleChip, showLink && styles.toggleChipActive]}
+          >
+            <Ionicons
+              name="link-outline"
+              size={15}
+              color={showLink ? Colors.white : Colors.ink}
+            />
+            <Text style={[styles.toggleChipText, showLink && styles.toggleChipTextActive]}>
+              Save link
+            </Text>
+          </Pressable>
+
+          <Pressable
+            onPress={() => setShowQuote((prev) => !prev)}
+            style={[styles.toggleChip, showQuote && styles.toggleChipActive]}
+          >
+            <Ionicons
+              name="chatbox-ellipses-outline"
+              size={15}
+              color={showQuote ? Colors.white : Colors.ink}
+            />
+            <Text style={[styles.toggleChipText, showQuote && styles.toggleChipTextActive]}>
+              Quote / verse
+            </Text>
+          </Pressable>
+
+          <Pressable
+            onPress={() => setIsPinned((prev) => !prev)}
+            style={[styles.toggleChip, isPinned && styles.toggleChipActive]}
+          >
+            <Ionicons
+              name={isPinned ? 'pin' : 'pin-outline'}
+              size={15}
+              color={isPinned ? Colors.white : Colors.ink}
+            />
+            <Text style={[styles.toggleChipText, isPinned && styles.toggleChipTextActive]}>
+              {isPinned ? 'Pinned' : 'Pin'}
+            </Text>
+          </Pressable>
+        </View>
+
+        {showLink ? (
+          <View style={styles.card}>
+            <Input
+              label="Link URL"
+              placeholder="https://maps.app.goo.gl/... or tiktok.com/..."
+              value={linkUrl}
+              onChangeText={setLinkUrl}
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="url"
+            />
+            <Input
+              label="Short label (optional)"
+              placeholder="e.g. Coffee spot, Recipe video"
+              value={linkLabel}
+              onChangeText={setLinkLabel}
+            />
+          </View>
+        ) : null}
+
+        {showQuote ? (
+          <View style={styles.card}>
+            <Input
+              label="Quote or verse"
+              placeholder="Write a line you want to remember..."
+              value={noteQuote}
+              onChangeText={setNoteQuote}
+              multiline
+            />
+            <Input
+              label="Source (optional)"
+              placeholder="Book, verse reference, or person"
+              value={noteQuoteSource}
+              onChangeText={setNoteQuoteSource}
+            />
+          </View>
+        ) : null}
 
         <View style={styles.section}>
           <Text style={styles.sectionLabel}>Mood (optional)</Text>
@@ -383,38 +480,9 @@ export function ComposerScreen({ onSaved, onCancel }: ComposerScreenProps) {
           </View>
         ) : null}
 
-        <Pressable
-          onPress={() => setShowQuote((prev) => !prev)}
-          style={styles.quoteToggle}
-        >
-          <Text style={styles.quoteToggleText}>
-            {showQuote
-              ? '− Hide optional quote or verse'
-              : '+ Add a quote, verse, or saved line (optional)'}
-          </Text>
-        </Pressable>
-
-        {showQuote ? (
-          <View style={styles.card}>
-            <Input
-              label="Quote or verse"
-              placeholder="Write a line you want to remember..."
-              value={noteQuote}
-              onChangeText={setNoteQuote}
-              multiline
-            />
-            <Input
-              label="Source (optional)"
-              placeholder="Book, verse reference, or person"
-              value={noteQuoteSource}
-              onChangeText={setNoteQuoteSource}
-            />
-          </View>
-        ) : null}
-
         <Input
           label="Tags (optional)"
-          placeholder="morning, family, reflection"
+          placeholder="someday, coffee, reflection"
           value={tagsRaw}
           onChangeText={setTagsRaw}
           autoCapitalize="none"
@@ -439,7 +507,7 @@ const styles = StyleSheet.create({
   },
   content: {
     padding: Spacing.lg,
-    paddingBottom: 112,
+    paddingBottom: 60,
     gap: Spacing.lg,
   },
   header: {
@@ -453,8 +521,8 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   title: {
+    fontFamily: Fonts.serif,
     fontSize: 28,
-    fontWeight: '700',
     color: Colors.ink,
     letterSpacing: -0.4,
   },
@@ -464,15 +532,12 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   cancelPill: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     backgroundColor: Colors.surfaceMuted,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: Radius.pill,
-  },
-  cancelText: {
-    fontSize: 13.5,
-    fontWeight: '600',
-    color: Colors.inkMuted,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   card: {
     backgroundColor: Colors.surface,
@@ -496,7 +561,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
     borderWidth: 0,
     paddingHorizontal: 4,
-    minHeight: 130,
+    minHeight: 112,
   },
   section: {
     gap: 10,
@@ -513,23 +578,19 @@ const styles = StyleSheet.create({
   },
   mediaBtn: {
     flex: 1,
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.border,
+    backgroundColor: Colors.surfaceMuted,
     borderRadius: Radius.md,
-    paddingVertical: 12,
+    paddingVertical: 13,
     alignItems: 'center',
     gap: 4,
   },
   mediaBtnRecording: {
     backgroundColor: Colors.dangerSoft,
+    borderWidth: 1,
     borderColor: Colors.danger,
   },
-  mediaBtnEmoji: {
-    fontSize: 18,
-  },
   mediaBtnText: {
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: '600',
     color: Colors.ink,
   },
@@ -562,6 +623,31 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: Colors.danger,
   },
+  optionalRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  toggleChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: Colors.surfaceMuted,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: Radius.pill,
+  },
+  toggleChipActive: {
+    backgroundColor: Colors.inkPill,
+  },
+  toggleChipText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: Colors.ink,
+  },
+  toggleChipTextActive: {
+    color: Colors.white,
+  },
   chipRow: {
     gap: 8,
   },
@@ -569,16 +655,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.border,
+    backgroundColor: Colors.surfaceMuted,
     paddingHorizontal: 13,
     paddingVertical: 8,
     borderRadius: Radius.pill,
   },
   chipSelected: {
-    backgroundColor: Colors.sageSoft,
-    borderColor: Colors.sage,
+    backgroundColor: Colors.inkPill,
   },
   chipEmoji: {
     fontSize: 14,
@@ -589,15 +672,7 @@ const styles = StyleSheet.create({
     color: Colors.inkMuted,
   },
   chipTextSelected: {
-    color: Colors.sageDark,
-  },
-  quoteToggle: {
-    paddingVertical: 6,
-  },
-  quoteToggleText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: Colors.sageDark,
+    color: Colors.white,
   },
   saveBtn: {
     marginTop: 4,
